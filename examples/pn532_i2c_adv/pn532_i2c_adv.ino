@@ -38,6 +38,7 @@
  * ESP32 custom pins: call Wire.begin(SDA, SCL) before nfc.begin().
  *
  * --- Optional compile flags ---
+ *   -DPN532_IRQ=9               only when this I2C PN532 IRQ is wired to D9
  *   -DPN532_ADV_COMMIT_UID=1     commit same-UID rewrite (CUID only)
  *   -DPN532_ADV_DEMO_KEY_CHANGE=1  temp Key A change on sector 1 / block 7
  */
@@ -46,11 +47,12 @@
 #include <string.h>
 
 #if !defined(PN532_IRQ)
-  #if defined(ARDUINO_ARCH_SAMD)
-    #define PN532_IRQ  9
-  #else
-    #define PN532_IRQ  0xFF
-  #endif
+  /*
+   * Polling is the portable default. Never borrow the IRQ of a second PN532
+   * sharing the board (for example, an SPI reader on D9); a floating or
+   * unrelated IRQ makes I2C response waits fail even when the bus is healthy.
+   */
+  #define PN532_IRQ  0xFF
 #endif
 #ifndef PN532_RST
   #define PN532_RST  0xFF
