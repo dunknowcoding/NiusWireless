@@ -613,9 +613,9 @@ void NiusLoRaSX126x::applyPacketParams() {
     uint8_t p[6] = {
         (uint8_t)(_preambleLen >> 8),
         (uint8_t) _preambleLen,
-        _implicitHeader ? 0x01 : 0x00,
+        static_cast<uint8_t>(_implicitHeader ? 0x01 : 0x00),
         _payloadLen,
-        _crcOn ? 0x01 : 0x00,
+        static_cast<uint8_t>(_crcOn ? 0x01 : 0x00),
         0x00   // normal IQ
     };
     sendCommand(SX126X_CMD_SET_PACKET_PARAMS, p, 6);
