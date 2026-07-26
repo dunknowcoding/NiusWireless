@@ -192,8 +192,7 @@ String NiusRC522::getVersion() {
         case MFRC522_VERSION_FM17522E:return "FM17522E (Fudan)";
         default: {
             String s = "MFRC522 raw=0x";
-            if (ver < 0x10) { s += '0'; }
-            s += String(ver, HEX);
+            niusAppendHexByte(s, ver);
             return s;
         }
     }
@@ -250,10 +249,8 @@ String NiusRC522::getUID() {
     if (uidLen == 0) { return ""; }
     String s = "";
     for (uint8_t i = 0; i < uidLen; i++) {
-        if (uid[i] < 0x10) { s += '0'; }
-        s += String(uid[i], HEX);
+        niusAppendHexByte(s, uid[i]);
     }
-    s.toUpperCase();
     return s;
 }
 
@@ -280,10 +277,8 @@ String NiusRC522::getATQA() {
     if (lastError != NIUS_OK) { return ""; }
     String s = "";
     for (uint8_t i = 0; i < 2; i++) {
-        if (atqa[i] < 0x10) { s += '0'; }
-        s += String(atqa[i], HEX);
+        niusAppendHexByte(s, atqa[i]);
     }
-    s.toUpperCase();
     return s;
 }
 

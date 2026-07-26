@@ -58,6 +58,14 @@
 #define NIUS_KEY_DEFAULT_LEN  6
 #endif
 
+/* Keep hexadecimal String formatting portable across Arduino cores. Some
+ * small cores intentionally omit the String(value, base) constructor. */
+static inline void niusAppendHexByte(String &out, uint8_t value) {
+    static const char digits[] = "0123456789ABCDEF";
+    out += digits[(value >> 4) & 0x0F];
+    out += digits[value & 0x0F];
+}
+
 /* -----------------------------------------------------------------------
  * Board-capability detection macros
  * These help module drivers pick the right Serial / SPI / I2C instance.

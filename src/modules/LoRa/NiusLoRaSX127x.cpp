@@ -109,8 +109,7 @@ void NiusLoRaSX127x::reset() {
 String NiusLoRaSX127x::getVersion() {
     uint8_t ver = readRegister(SX127X_REG_VERSION);
     String s = "SX127x v0x";
-    if (ver < 0x10) { s += '0'; }
-    s += String(ver, HEX);
+    niusAppendHexByte(s, ver);
     return s;
 }
 

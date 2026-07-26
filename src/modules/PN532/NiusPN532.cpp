@@ -291,9 +291,11 @@ String NiusPN532::getVersion() {
     if (!_ready && _fwVer == 0) {
         return String("PN532 (not ready)");
     }
-    char buf[24];
-    snprintf(buf, sizeof(buf), "PN532 v%u.%u", (unsigned)_fwVer, (unsigned)_fwRev);
-    return String(buf);
+    String version("PN532 v");
+    version += String((unsigned int)_fwVer);
+    version += '.';
+    version += String((unsigned int)_fwRev);
+    return version;
 }
 
 void NiusPN532::setIRQPin(uint8_t irqPin) {
@@ -567,16 +569,16 @@ void NiusPN532::printInfo() {
 
 String NiusPN532::getCardTypeName() const {
     switch (lastCardType) {
-        case NIUS_CARD_MIFARE_MINI:  return String(F("MIFARE Mini"));
-        case NIUS_CARD_MIFARE_1K:    return String(F("MIFARE Classic 1K"));
-        case NIUS_CARD_MIFARE_4K:    return String(F("MIFARE Classic 4K"));
-        case NIUS_CARD_MIFARE_UL:    return String(F("MIFARE Ultralight"));
-        case NIUS_CARD_MIFARE_PLUS:  return String(F("MIFARE Plus"));
-        case NIUS_CARD_ISO14443_4:   return String(F("ISO 14443-4"));
-        case NIUS_CARD_ISO18092:     return String(F("ISO 18092 (NFC-IP1)"));
-        case NIUS_CARD_TNP3XXX:      return String(F("TNP3xxx"));
-        case NIUS_CARD_DESFIRE:      return String(F("MIFARE DESFire"));
-        default:                     return String(F("Unknown"));
+        case NIUS_CARD_MIFARE_MINI:  return "MIFARE Mini";
+        case NIUS_CARD_MIFARE_1K:    return "MIFARE Classic 1K";
+        case NIUS_CARD_MIFARE_4K:    return "MIFARE Classic 4K";
+        case NIUS_CARD_MIFARE_UL:    return "MIFARE Ultralight";
+        case NIUS_CARD_MIFARE_PLUS:  return "MIFARE Plus";
+        case NIUS_CARD_ISO14443_4:   return "ISO 14443-4";
+        case NIUS_CARD_ISO18092:     return "ISO 18092 (NFC-IP1)";
+        case NIUS_CARD_TNP3XXX:      return "TNP3xxx";
+        case NIUS_CARD_DESFIRE:      return "MIFARE DESFire";
+        default:                     return "Unknown";
     }
 }
 
