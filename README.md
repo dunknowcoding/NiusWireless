@@ -65,8 +65,8 @@ Highlights:
 | RA-01 / RA-02 (SX1278) | `NiusRA01` / `NiusRA02` | Full | SPI |
 | SX1261 / SX1262 / SX1268 | `NiusSX1261` / `NiusSX1262` / `NiusSX1268` | Full | SPI |
 | NRF24L01 / NRF24L01+ | `NiusNRF24L01` | Full | SPI (hw + sw) |
-| HC-12 long-range serial | `NiusHC12` | Full | UART |
-| HC-06 / HC-05 Bluetooth | `NiusHC06` | Full | UART |
+| HC-12 long-range serial | `NiusHC12` | Stub (fail-closed API surface) | UART |
+| HC-06 / HC-05 Bluetooth | `NiusHC06` | Stub (fail-closed API surface) | UART |
 
 All classes derive from `NiusBase`, so `begin()` / `isReady()` / `reset()` /
 `getVersion()` are always present.
@@ -203,6 +203,10 @@ quick way to prove wiring and modules before deploying a real two-board link.
 
 Plain UART — TX / RX cross-connected at 3.3V levels. Use a divider if your
 board is 5V.
+
+These two backends are currently explicit stubs: their classes and examples
+compile, but `begin()` returns `false` and no data or AT command is transmitted.
+Do not use either backend as an implemented-driver claim.
 
 ### PN532 — I2C (all supported boards)
 
