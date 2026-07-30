@@ -194,10 +194,18 @@ Auto-acknowledge and auto-retransmit are enabled by default, so `writeRadio()`
 returns true only when the receiver acknowledged the packet. Dynamic payload
 length is used automatically on NRF24L01+ silicon.
 
+For interrupt-driven and low-energy applications, call `setIRQPin()` before
+`begin()`, attach the application's own FALLING-edge ISR, and inspect
+`interruptFlags()` or `irqAsserted()` outside the ISR. `powerDown()` enters the
+register-retaining radio power-down state; `powerUp()` performs the required
+oscillator wait and returns in standby. The driver owns no global ISR and does
+not allocate.
+
 A board with two SPI peripherals can drive two radios by passing the bus
-explicitly — `NiusNRF24L01 radio(ce, csn, SPI1)`. The `nrf24_dual_link` example
-runs a full bidirectional link on one Raspberry Pi Pico this way, which is a
-quick way to prove wiring and modules before deploying a real two-board link.
+explicitly — `NiusNRF24L01 radio(ce, csn, SPI1)`. The `nrf24_dual_link`
+example runs a full bidirectional link, wired-IRQ check, and power-down/wake
+cycle on one Raspberry Pi Pico this way, which is a quick way to prove wiring
+and modules before deploying a real two-board link.
 
 ### HC-12 / HC-05 / HC-06
 

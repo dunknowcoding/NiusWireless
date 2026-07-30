@@ -86,7 +86,9 @@ NiusNRF24L01::NiusNRF24L01(uint8_t cePin, uint8_t csnPin) {
     _plus           = false;
     _dynamicPayload = false;
     _listening      = false;
+    _powered        = false;
     _maxRetryFail   = false;
+    _irqPin         = 0xFF;
     _addrWidth      = 5;
     _payloadSize    = NRF_MAX_PAYLOAD;
 }
@@ -103,7 +105,9 @@ NiusNRF24L01::NiusNRF24L01(uint8_t cePin, uint8_t csnPin, SPIClass &spi) {
     _plus           = false;
     _dynamicPayload = false;
     _listening      = false;
+    _powered        = false;
     _maxRetryFail   = false;
+    _irqPin         = 0xFF;
     _addrWidth      = 5;
     _payloadSize    = NRF_MAX_PAYLOAD;
 }
@@ -121,7 +125,9 @@ NiusNRF24L01::NiusNRF24L01(uint8_t cePin, uint8_t csnPin,
     _plus           = false;
     _dynamicPayload = false;
     _listening      = false;
+    _powered        = false;
     _maxRetryFail   = false;
+    _irqPin         = 0xFF;
     _addrWidth      = 5;
     _payloadSize    = NRF_MAX_PAYLOAD;
 }
@@ -202,6 +208,7 @@ uint8_t NiusNRF24L01::sendCommand(uint8_t cmd) {
 bool NiusNRF24L01::begin() {
     pinMode(_cePin, OUTPUT);
     pinMode(_csnPin, OUTPUT);
+    if (_irqPin != 0xFF) pinMode(_irqPin, INPUT_PULLUP);
     ceLow();
     digitalWrite(_csnPin, HIGH);
 
@@ -278,7 +285,8 @@ bool NiusNRF24L01::begin() {
     delay(NRF_POWERUP_DELAY_MS);
     _listening = false;
 
-    _ready = (readReg(NRF_REG_CONFIG) & NRF_CONFIG_PWR_UP) != 0;
+    _powered = (readReg(NRF_REG_CONFIG) & NRF_CONFIG_PWR_UP) != 0;
+    _ready = _powered;
     return _ready;
 }
 
@@ -364,6 +372,42 @@ bool NiusNRF24L01::setRetries(uint8_t delayStep, uint8_t count) {
     return readReg(NRF_REG_SETUP_RETR) == value;
 }
 
+void NiusNRF24L01::setIRQPin(uint8_t irqPin) {
+    _irqPin = irqPin;
+    if (_irqPin != 0xFF) pinMode(_irqPin, INPUT_PULLUP);
+}
+
+bool NiusNRF24L01::irqAsserted() const {
+    return _irqPin != 0xFF && digitalRead(_irqPin) == LOW;
+}
+
+uint8_t NiusNRF24L01::interruptFlags() {
+    return (uint8_t)(readReg(NRF_REG_STATUS) & NIUS_NRF24_IRQ_ALL);
+}
+
+void NiusNRF24L01::clearInterruptFlags(uint8_t flags) {
+    writeReg(NRF_REG_STATUS, (uint8_t)(flags & NIUS_NRF24_IRQ_ALL));
+}
+
+bool NiusNRF24L01::powerDown() {
+    if (!_ready) return false;
+    ceLow();
+    uint8_t config = readReg(NRF_REG_CONFIG);
+    writeReg(NRF_REG_CONFIG, (uint8_t)(config & ~NRF_CONFIG_PWR_UP));
+    _listening = false;
+    _powered = (readReg(NRF_REG_CONFIG) & NRF_CONFIG_PWR_UP) != 0;
+    return !_powered;
+}
+
+bool NiusNRF24L01::powerUp() {
+    if (!_ready) return false;
+    uint8_t config = readReg(NRF_REG_CONFIG);
+    writeReg(NRF_REG_CONFIG, (uint8_t)(config | NRF_CONFIG_PWR_UP));
+    delay(NRF_POWERUP_DELAY_MS);
+    _powered = (readReg(NRF_REG_CONFIG) & NRF_CONFIG_PWR_UP) != 0;
+    return _powered;
+}
+
 /* ======================================================================= */
 /* Pipe management                                                          */
 /* ======================================================================= */
@@ -399,6 +443,7 @@ void NiusNRF24L01::openReadingPipe(uint8_t pipe, uint8_t *addr) {
 /* ======================================================================= */
 
 void NiusNRF24L01::startListening() {
+    if (!_powered && !powerUp()) return;
     writeReg(NRF_REG_CONFIG,
              (uint8_t)(readReg(NRF_REG_CONFIG) | NRF_CONFIG_PWR_UP | NRF_CONFIG_PRIM_RX));
     writeReg(NRF_REG_STATUS,
@@ -456,6 +501,7 @@ bool NiusNRF24L01::readRadio(uint8_t *buf, uint8_t len) {
 
 bool NiusNRF24L01::writeRadio(uint8_t *buf, uint8_t len) {
     if (buf == NULL || len == 0 || len > NRF_MAX_PAYLOAD) return false;
+    if (!_powered && !powerUp()) return false;
 
     bool wasListening = _listening;
     if (_listening) stopListening();

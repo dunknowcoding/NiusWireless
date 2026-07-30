@@ -756,6 +756,13 @@ Raspberry Pi Pico using SPI0 and SPI1.
 | `setAddress(addr, len)` | Local listening address, 3–5 bytes |
 | `setAutoAck(enabled)` | Enable/disable auto-acknowledge on all pipes |
 | `setRetries(delay, count)` | Retransmit spacing `(delay+1)*250 us` and count |
+| `setIRQPin(pin)` | Declare the module's active-low IRQ input before `begin()` |
+| `irqAsserted()` | Read the configured IRQ line without clearing radio flags |
+| `interruptFlags()` | Read RX_DR, TX_DS, and MAX_RT from STATUS |
+| `clearInterruptFlags(flags)` | Clear only the selected radio IRQ flags |
+| `powerDown()` | Enter register-retaining radio power-down |
+| `powerUp()` | Wake into standby after the required oscillator delay |
+| `isPowered()` | Report the driver-managed CONFIG.PWR_UP state |
 | `openWritingPipe(addr)` | Set TX destination address |
 | `openReadingPipe(pipe, addr)` | Open RX pipe 0–5 |
 | `startListening()` | Enter RX mode |
@@ -773,6 +780,13 @@ Both ends of a link must agree on channel, data rate, address width, and
 auto-acknowledge. `writeRadio()` returns true only after the receiver
 acknowledged the packet, so it doubles as a delivery check; use
 `lastSendFailed()` to distinguish exhausted retries from a timeout.
+
+The IRQ line is active low. Keep the ISR minimal (for example, increment a
+counter) and call `interruptFlags()` / `clearInterruptFlags()` from ordinary
+application context. The driver deliberately owns no global ISR, so separate
+radio instances and RTOS task graphs can choose their own interrupt policy.
+The `nrf24_dual_link` example physically exercises two independent IRQ lines,
+bidirectional delivery, and a register-retaining power-down/wake cycle.
 
 **Power note:** NRF24 modules draw short current bursts on transmit. Fit a
 10 uF capacitor across each module's VCC/GND and supply 3.3 V only — most

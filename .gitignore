@@ -17,6 +17,8 @@ test/
 tests/
 debug/
 Debug/
+_work/
+_maintainer/
 examples/*_test/
 examples/*_debug/
 

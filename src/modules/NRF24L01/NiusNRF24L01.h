@@ -40,6 +40,12 @@
 #define NIUS_NRF24_PWR_HIGH 2  //  -6 dBm
 #define NIUS_NRF24_PWR_MAX  3  //   0 dBm
 
+/* STATUS bits exposed by interruptFlags(). */
+#define NIUS_NRF24_IRQ_RX_DR  0x40
+#define NIUS_NRF24_IRQ_TX_DS  0x20
+#define NIUS_NRF24_IRQ_MAX_RT 0x10
+#define NIUS_NRF24_IRQ_ALL    0x70
+
 /* =======================================================================
  * NiusNRF24L01 class
  * ====================================================================== */
@@ -129,6 +135,34 @@ public:
      */
     bool setRetries(uint8_t delay, uint8_t count);
 
+    /**
+     * setIRQPin() - Declare the module's active-low IRQ input.
+     * The application may attach its own FALLING ISR to this pin; the driver
+     * never installs or owns a global interrupt handler.
+     */
+    void setIRQPin(uint8_t irqPin);
+
+    /** True while the configured active-low IRQ line is asserted. */
+    bool irqAsserted() const;
+
+    /** Return RX_DR, TX_DS, and MAX_RT without clearing them. */
+    uint8_t interruptFlags();
+
+    /** Clear only the requested RX_DR, TX_DS, and MAX_RT flags. */
+    void clearInterruptFlags(uint8_t flags = NIUS_NRF24_IRQ_ALL);
+
+    /**
+     * Enter the radio's register-retaining power-down state.
+     * CE is lowered and a later powerUp() returns in standby.
+     */
+    bool powerDown();
+
+    /** Leave power-down and wait for the specified oscillator startup time. */
+    bool powerUp();
+
+    /** True after begin()/powerUp() and false after powerDown(). */
+    bool isPowered() const { return _powered; }
+
     /** isPlus() — True when NRF24L01+ silicon (250 kbps capable) was detected. */
     bool isPlus() const { return _plus; }
 
@@ -211,7 +245,9 @@ private:
     bool      _plus;           // NRF24L01+ silicon detected
     bool      _dynamicPayload; // dynamic payload length active
     bool      _listening;      // currently in PRIM_RX
+    bool      _powered;        // CONFIG.PWR_UP state managed by this instance
     bool      _maxRetryFail;   // last writeRadio() hit MAX_RT
+    uint8_t   _irqPin;         // active-low IRQ input, 0xFF when unconfigured
     uint8_t   _addrWidth;      // 3..5
     uint8_t   _payloadSize;    // static width used when DPL is unavailable
 

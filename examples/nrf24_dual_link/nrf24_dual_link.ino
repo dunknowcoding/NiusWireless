@@ -16,7 +16,7 @@
  *     MISO -> GP16               MISO -> GP8
  *     CSN  -> GP20               CSN  -> GP7
  *     CE   -> GP21               CE   -> GP9
- *     IRQ  -> GP22 (unused)      IRQ  -> GP5 (unused)
+ *     IRQ  -> GP22               IRQ  -> GP5
  *
  *   Both radios: VCC -> 3V3 (never 5 V), GND -> GND.
  *   A 10 uF capacitor across each module's VCC/GND is strongly recommended;
@@ -38,6 +38,15 @@ uint8_t addrB[5] = {'N', 'O', 'D', 'E', 'B'};
 
 static const uint8_t PACKETS = 10;
 static const uint8_t CHANNEL = 76;
+static const uint8_t IRQ_A = 22;
+static const uint8_t IRQ_B = 5;
+
+volatile uint32_t g_irqA = 0;
+volatile uint32_t g_irqB = 0;
+bool g_powerCycle = false;
+
+void onIrqA() { ++g_irqA; }
+void onIrqB() { ++g_irqB; }
 
 /* Send `count` packets from `tx` to `rx` and return how many arrived intact. */
 uint8_t runLink(NiusNRF24L01 &tx, uint8_t *txTarget,
@@ -86,6 +95,8 @@ void setup() {
     SPI.setSCK(18);  SPI.setTX(19);  SPI.setRX(16);
     SPI1.setSCK(10); SPI1.setTX(11); SPI1.setRX(8);
 
+    radioA.setIRQPin(IRQ_A);
+    radioB.setIRQPin(IRQ_B);
     g_okA = radioA.begin();
     g_okB = radioB.begin();
 
@@ -98,6 +109,15 @@ void setup() {
         radioB.setPower(NIUS_NRF24_PWR_MAX);
         radioA.setAddress(addrA, 5);
         radioB.setAddress(addrB, 5);
+
+        attachInterrupt(digitalPinToInterrupt(IRQ_A), onIrqA, FALLING);
+        attachInterrupt(digitalPinToInterrupt(IRQ_B), onIrqB, FALLING);
+
+        /* Registers and pipe addresses must survive the low-energy state. */
+        bool down = radioA.powerDown() && radioB.powerDown();
+        delay(5);
+        bool up = radioA.powerUp() && radioB.powerUp();
+        g_powerCycle = down && up && radioA.isReady() && radioB.isReady();
     }
 }
 
@@ -123,11 +143,24 @@ void loop() {
 
     NIUS_SERIAL.print("dynamic payload: ");
     NIUS_SERIAL.println(radioA.hasDynamicPayload() ? "yes" : "no (fixed 32 B)");
+    NIUS_SERIAL.print("power-down/wake: ");
+    NIUS_SERIAL.println(g_powerCycle ? "PASS" : "FAIL");
 
     uint8_t aToB = runLink(radioA, addrB, radioB, "A -> B delivered: ");
     uint8_t bToA = runLink(radioB, addrA, radioA, "B -> A delivered: ");
 
-    bool pass = (aToB == PACKETS) && (bToA == PACKETS);
+    noInterrupts();
+    uint32_t irqA = g_irqA;
+    uint32_t irqB = g_irqB;
+    interrupts();
+    NIUS_SERIAL.print("IRQ edges A/B: ");
+    NIUS_SERIAL.print(irqA);
+    NIUS_SERIAL.print('/');
+    NIUS_SERIAL.println(irqB);
+
+    bool pass = g_powerCycle && (aToB == PACKETS) && (bToA == PACKETS)
+                && irqA > 0 && irqB > 0
+                && !radioA.irqAsserted() && !radioB.irqAsserted();
     NIUS_SERIAL.print("RESULT: ");
     NIUS_SERIAL.println(pass ? "PASS" : "FAIL");
     delay(3000);
