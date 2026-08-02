@@ -768,7 +768,9 @@ Raspberry Pi Pico using SPI0 and SPI1.
 | `startListening()` | Enter RX mode |
 | `stopListening()` | Enter standby/TX mode |
 | `available()` | Check if payload is waiting |
-| `readRadio(buf, len)` | Read payload from RX FIFO |
+| `availablePayloadSize()` | Inspect exact next payload length without consuming it |
+| `readRadio(buf, capacity, received)` | Read one complete payload; an undersized buffer leaves it queued |
+| `readRadio(buf, len)` | Compatibility form for an exact-capacity read |
 | `writeRadio(buf, len)` | Transmit; true only when the packet was acknowledged |
 | `isPlus()` | True on NRF24L01+ silicon |
 | `hasDynamicPayload()` | True when dynamic payload length is active |
@@ -796,7 +798,7 @@ bidirectional delivery, and a register-retaining power-down/wake cycle.
 
 ## NiusHC12 — HC-12 Long-Range Serial
 
-**Status:** Stub — full implementation in a future release.
+**Status:** Implemented. The bounded `write()` / `read()` path is allocation-free.
 
 ### Constructor
 
@@ -806,7 +808,7 @@ NiusHC12 hc12(serial, setPin, baudRate);
 
 | Parameter | Description |
 |-----------|-------------|
-| `serial` | `HardwareSerial` reference (e.g. `Serial1`) |
+| `serial` | Caller-owned hardware or software serial object (for example `Serial1`) |
 | `setPin` | GPIO connected to HC-12 SET (AT mode control) |
 | `baudRate` | UART baud rate (default 9600) |
 
@@ -816,6 +818,7 @@ NiusHC12 hc12(serial, setPin, baudRate);
 |--------|-------------|
 | `send(data)` | Send a String over the air |
 | `receive()` | Read received String |
+| `write(data, len)` / `read(buf, capacity, timeout)` | Bounded allocation-free data plane |
 | `available()` | Bytes waiting to read |
 | `setChannel(ch)` | Channel 1–100 (433.4 + (ch-1)×0.4 MHz) |
 | `setPower(level)` | Power 1–8 (−1 dBm to 20 dBm) |
@@ -830,7 +833,8 @@ NiusHC12 hc12(serial, setPin, baudRate);
 
 ## NiusHC06 — HC-06 / HC-05 Bluetooth SPP
 
-**Status:** Stub — full implementation in a future release.
+**Status:** Implemented for both HC-05 and HC-06 command dialects. The bounded
+`write()` / `read()` path is allocation-free.
 
 ### Constructor
 
@@ -844,6 +848,7 @@ NiusHC06 bt(serial, baudRate);
 |--------|-------------|
 | `send(data)` | Send String over Bluetooth |
 | `receive()` | Read incoming String |
+| `write(data, len)` / `read(buf, capacity, timeout)` | Bounded allocation-free data plane |
 | `available()` | Bytes available to read |
 | `setName(name)` | Set BT device name (AT command) |
 | `setBaud(baud)` | Change UART baud (AT command) |
@@ -851,6 +856,7 @@ NiusHC06 bt(serial, baudRate);
 | `getName()` | Query device name |
 | `getAddress()` | Query BT MAC address |
 | `isConnected()` | Check connection state (needs STATE pin) |
+| `setStatePin(pin)` | Select the optional STATE input |
 | `sendAT(cmd)` | Send raw AT command |
 | `readResponse(ms)` | Read AT response |
 

@@ -469,10 +469,8 @@ bool NiusNRF24L01::available() {
     return (readReg(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) == 0;
 }
 
-bool NiusNRF24L01::readRadio(uint8_t *buf, uint8_t len) {
-    if (buf == NULL || len == 0 || len > NRF_MAX_PAYLOAD) return false;
-    if (!available()) return false;
-
+uint8_t NiusNRF24L01::availablePayloadSize() {
+    if (!available()) return 0;
     uint8_t width = _payloadSize;
     if (_dynamicPayload) {
         beginTransfer();
@@ -483,23 +481,36 @@ bool NiusNRF24L01::readRadio(uint8_t *buf, uint8_t len) {
             // A corrupt width must be discarded or the FIFO stalls.
             sendCommand(NRF_CMD_FLUSH_RX);
             writeReg(NRF_REG_STATUS, NRF_STATUS_RX_DR);
-            return false;
+            return 0;
         }
     }
+    return width;
+}
+
+bool NiusNRF24L01::readRadio(uint8_t *buf, uint8_t capacity, uint8_t &received) {
+    received = 0;
+    if (buf == NULL || capacity == 0 || capacity > NRF_MAX_PAYLOAD) return false;
+    const uint8_t width = availablePayloadSize();
+    if (width == 0 || width > capacity) return false;
 
     beginTransfer();
     spiTransfer(NRF_CMD_R_RX_PAYLOAD);
     for (uint8_t i = 0; i < width; ++i) {
-        uint8_t value = spiTransfer(NRF_CMD_NOP);
-        if (i < len) buf[i] = value;   // drain the whole payload either way
+        buf[i] = spiTransfer(NRF_CMD_NOP);
     }
     endTransfer();
 
     writeReg(NRF_REG_STATUS, NRF_STATUS_RX_DR);
+    received = width;
     return true;
 }
 
-bool NiusNRF24L01::writeRadio(uint8_t *buf, uint8_t len) {
+bool NiusNRF24L01::readRadio(uint8_t *buf, uint8_t len) {
+    uint8_t received = 0;
+    return readRadio(buf, len, received);
+}
+
+bool NiusNRF24L01::writeRadio(const uint8_t *buf, uint8_t len) {
     if (buf == NULL || len == 0 || len > NRF_MAX_PAYLOAD) return false;
     if (!_powered && !powerUp()) return false;
 

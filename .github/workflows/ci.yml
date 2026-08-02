@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/arduino-lint-action@v2
+        with:
+          library-manager: submit
+
+  compile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: avr
+            core: arduino:avr@1.8.8
+            fqbn: arduino:avr:nano:cpu=atmega328old
+            sketches: examples/hc12_basic examples/hc06_basic
+          - name: samd21
+            core: arduino:samd@1.8.14
+            fqbn: arduino:samd:arduino_zero_native
+            sketches: examples/pn532_i2c_adv examples/pn532_spi_adv
+          - name: uno-r4
+            core: arduino:renesas_uno@1.6.0
+            fqbn: arduino:renesas_uno:unor4wifi
+            sketches: examples/rc522_spi_adv examples/hc12_basic examples/hc06_basic
+          - name: nrf52
+            index: https://raw.githubusercontent.com/dunknowcoding/ArduinoNRF/main/package_arduinonrf_index.json
+            core: arduinonrf:nrf52@0.3.11
+            fqbn: arduinonrf:nrf52:promicro_nrf52840:usbcdc=enabled
+            sketches: examples/nrf24_basic
+          - name: rp2350
+            index: https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+            core: rp2040:rp2040@5.7.0
+            fqbn: rp2040:rp2040:rpipico2w
+            sketches: examples/nrf24_dual_link
+          - name: esp32-s3
+            index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+            core: esp32:esp32@3.3.10
+            fqbn: esp32:esp32:esp32s3
+            sketches: examples/rfm95_basic examples/sx1262_basic
+    name: compile-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.x
+      - name: Install board core
+        shell: bash
+        run: |
+          if [[ -n "${{ matrix.index }}" ]]; then
+            arduino-cli core update-index --additional-urls "${{ matrix.index }}"
+            arduino-cli core install "${{ matrix.core }}" --additional-urls "${{ matrix.index }}"
+          else
+            arduino-cli core update-index
+            arduino-cli core install "${{ matrix.core }}"
+          fi
+      - name: Compile representative examples
+        shell: bash
+        run: |
+          for sketch in ${{ matrix.sketches }}; do
+            arduino-cli compile --warnings all --fqbn "${{ matrix.fqbn }}" --library . "$sketch"
+          done

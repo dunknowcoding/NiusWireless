@@ -5,8 +5,9 @@
 > BLE/Serial Bluetooth, 2.4 GHz packets — under one consistent API.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/dunknowcoding/NiusWireless/actions/workflows/ci.yml/badge.svg)](https://github.com/dunknowcoding/NiusWireless/actions/workflows/ci.yml)
 [![Arduino Library](https://img.shields.io/badge/Arduino-Library-00979D.svg?logo=arduino&logoColor=white)](https://www.arduino.cc/reference/en/libraries/)
-![Version 0.2.1](https://img.shields.io/badge/version-0.2.1-success.svg)
+![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-success.svg)
 ![Architectures: AVR • SAMD • ESP • nRF52 • STM32 • RP2040 • RA](https://img.shields.io/badge/architectures-AVR%20%E2%80%A2%20SAMD%20%E2%80%A2%20ESP%20%E2%80%A2%20nRF52%20%E2%80%A2%20STM32%20%E2%80%A2%20RP2040%20%E2%80%A2%20RA-blueviolet.svg)
 ![Maintained by NiusRobotLab](https://img.shields.io/badge/maintainer-NiusRobotLab-orange.svg)
 [![Repo](https://img.shields.io/badge/github-dunknowcoding%2FNiusWireless-181717.svg?logo=github)](https://github.com/dunknowcoding/NiusWireless)
@@ -65,8 +66,8 @@ Highlights:
 | RA-01 / RA-02 (SX1278) | `NiusRA01` / `NiusRA02` | Full | SPI |
 | SX1261 / SX1262 / SX1268 | `NiusSX1261` / `NiusSX1262` / `NiusSX1268` | Full | SPI |
 | NRF24L01 / NRF24L01+ | `NiusNRF24L01` | Full | SPI (hw + sw) |
-| HC-12 long-range serial | `NiusHC12` | Stub (fail-closed API surface) | UART |
-| HC-06 / HC-05 Bluetooth | `NiusHC06` | Stub (fail-closed API surface) | UART |
+| HC-12 long-range serial | `NiusHC12` | Implemented | UART |
+| HC-06 / HC-05 Bluetooth | `NiusHC06` | Implemented | UART |
 
 All classes derive from `NiusBase`, so `begin()` / `isReady()` / `reset()` /
 `getVersion()` are always present.
@@ -192,7 +193,9 @@ cap across VCC / GND if you see brownouts on TX.
 
 Auto-acknowledge and auto-retransmit are enabled by default, so `writeRadio()`
 returns true only when the receiver acknowledged the packet. Dynamic payload
-length is used automatically on NRF24L01+ silicon.
+length is used automatically on NRF24L01+ silicon. `availablePayloadSize()` and
+the three-argument `readRadio()` preserve packet atomicity: an undersized caller
+buffer does not silently truncate or consume the pending frame.
 
 For interrupt-driven and low-energy applications, call `setIRQPin()` before
 `begin()`, attach the application's own FALLING-edge ISR, and inspect
@@ -212,9 +215,11 @@ and modules before deploying a real two-board link.
 Plain UART — TX / RX cross-connected at 3.3V levels. Use a divider if your
 board is 5V.
 
-These two backends are currently explicit stubs: their classes and examples
-compile, but `begin()` returns `false` and no data or AT command is transmitted.
-Do not use either backend as an implemented-driver claim.
+Both backends use caller-owned UART objects and allocate nothing in their bounded
+`write()` / `read()` data paths. HC-12 handles SET-controlled AT mode, channel,
+power, baud, and FU mode. HC-05/06 auto-detects the command dialect and supports
+name, baud, PIN, connection-state, and transparent SPP data. Pass a caller-owned
+`SoftwareSerial` object on AVR or a hardware UART such as `Serial1` elsewhere.
 
 ### PN532 — I2C (all supported boards)
 

@@ -19,15 +19,20 @@
  *   HC-06 TXD -> Serial1 RX pin
  *   HC-06 RXD -> Serial1 TX pin  (add 1kΩ + 2kΩ voltage divider)
  *
- * NOTE: The HC-06 driver is a stub in this release.
- *       This sketch compiles but does not communicate until the full
- *       driver is available. Check the NiusWireless releases.
+ * The driver probes and distinguishes HC-05 versus HC-06 AT command dialects
+ * before entering the transparent SPP data path.
  */
 
 #include <NiusWireless.h>
 
-// Hardware UART: Serial1 is recommended when available (avoids USB conflict)
-NiusHC06 bt(Serial1, 9600);
+#if defined(ARDUINO_ARCH_AVR)
+#include <SoftwareSerial.h>
+SoftwareSerial bluetoothSerial(2, 3);  // RX, TX; caller-owned
+#else
+#define bluetoothSerial Serial1
+#endif
+
+NiusHC06 bt(bluetoothSerial, 9600);
 
 void setup() {
     Serial.begin(9600);

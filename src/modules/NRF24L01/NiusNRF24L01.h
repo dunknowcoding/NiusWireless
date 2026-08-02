@@ -202,6 +202,12 @@ public:
     bool available();
 
     /**
+     * Return the next packet's exact width without consuming it, or 0 when no
+     * packet is pending / the dynamic-width field is corrupt.
+     */
+    uint8_t availablePayloadSize();
+
+    /**
      * readRadio() — Read a payload from the RX FIFO.
      * buf — buffer to receive the payload
      * len — number of bytes to read
@@ -210,12 +216,19 @@ public:
     bool readRadio(uint8_t *buf, uint8_t len);
 
     /**
+     * Read one complete packet only when it fits in `capacity`.
+     * `received` is set to the exact packet width. An undersized destination
+     * leaves the packet queued so the caller can retry without truncation.
+     */
+    bool readRadio(uint8_t *buf, uint8_t capacity, uint8_t &received);
+
+    /**
      * writeRadio() — Transmit a payload.
      * buf — data to send
      * len — number of bytes (1–32)
      * Returns true if the packet was acknowledged.
      */
-    bool writeRadio(uint8_t *buf, uint8_t len);
+    bool writeRadio(const uint8_t *buf, uint8_t len);
 
     /* -------------------------------------------------------------------
      * Diagnostics

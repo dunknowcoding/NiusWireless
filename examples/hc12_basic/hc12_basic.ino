@@ -17,18 +17,22 @@
  * On boards with multiple hardware UARTs (UNO R4 WiFi, Mega, ESP32, etc.)
  * change the serial object to Serial1 and use the correct pins.
  *
- * NOTE: The HC-12 driver is a stub in this release.
- *       This sketch compiles but does not transmit until the full driver
- *       is available. Check the NiusWireless releases.
+ * The driver probes the local module through SET-controlled AT mode before
+ * entering the transparent data path.
  */
 
 #include <NiusWireless.h>
 
+#if defined(ARDUINO_ARCH_AVR)
+#include <SoftwareSerial.h>
+SoftwareSerial hc12Serial(2, 3);  // RX, TX; caller-owned, no hidden allocation
+#else
+#define hc12Serial Serial1
+#endif
+
 #define HC12_SET_PIN  4
 
-// Hardware UART constructor: use Serial1 on boards that have it.
-// Change to Serial2 / Serial3 as needed.
-NiusHC12 hc12(Serial1, HC12_SET_PIN, 9600);
+NiusHC12 hc12(hc12Serial, HC12_SET_PIN, 9600);
 
 void setup() {
     Serial.begin(9600);
