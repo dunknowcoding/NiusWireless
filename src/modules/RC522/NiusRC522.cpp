@@ -1234,9 +1234,7 @@ uint8_t NiusRC522::selectCard(uint8_t *outUID, uint8_t *outLen, uint8_t *outSAK)
             }
         } /* while knownBits < 32 */
 
-        /* Verify BCC (5th received byte = backData[4] from last exchange) */
-        uint8_t bcc = lvlUID[0] ^ lvlUID[1] ^ lvlUID[2] ^ lvlUID[3];
-        /* Note: backData[4] is the BCC from the last anti-collision exchange.
+        /* backData[4] is the BCC from the last anti-collision exchange.
          * We skip the BCC check here to stay tolerant of noisy fields;
          * a failed SELECT CRC below catches real errors. */
 

@@ -647,7 +647,7 @@ String NiusPN532::getUID() {
         return String("");
     }
     char hex[32];
-    uint8_t pos = 0;
+    size_t pos = 0;
     for (uint8_t i = 0; i < uidLen && pos + 3 < sizeof(hex); i++) {
         if (i > 0) {
             hex[pos++] = ' ';
