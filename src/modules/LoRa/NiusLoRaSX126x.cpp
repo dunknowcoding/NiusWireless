@@ -488,18 +488,17 @@ uint8_t NiusLoRaSX126x::setTCXO(float voltage, uint32_t delayMs) {
         standby();
         return NIUS_LORA_OK;
     }
-    // Map voltage to TCXO code
-    uint8_t vCode;
-    if      (voltage < 1.7f) { vCode = 0x00; }
-    else if (voltage < 1.9f) { vCode = 0x01; }
-    else if (voltage < 2.1f) { vCode = 0x02; }
-    else if (voltage < 2.3f) { vCode = 0x03; }
-    else if (voltage < 2.5f) { vCode = 0x04; }
-    else if (voltage < 2.7f) { vCode = 0x05; }
-    else if (voltage < 3.0f) { vCode = 0x06; }
-    else                      { vCode = 0x07; }
-    // Delay in 15.625 µs steps
-    uint32_t delay = (delayMs * 1000) / 15625UL;
+    // SetDIO3AsTcxoCtrl accepts only the eight nominal voltages below.
+    static const float voltages[] = {1.6f, 1.7f, 1.8f, 2.2f, 2.4f, 2.7f, 3.0f, 3.3f};
+    uint8_t vCode = 0;
+    while (vCode < sizeof(voltages) / sizeof(voltages[0]) && voltages[vCode] != voltage) {
+        ++vCode;
+    }
+    // 15.625 us per tick = 64 ticks per ms. A 24-bit field limits whole ms.
+    if (vCode == sizeof(voltages) / sizeof(voltages[0]) || delayMs > 0xFFFFFFUL / 64UL) {
+        return NIUS_LORA_ERR_PARAM;
+    }
+    const uint32_t delay = delayMs * 64UL;
     uint8_t p[4] = {
         vCode,
         (uint8_t)(delay >> 16),

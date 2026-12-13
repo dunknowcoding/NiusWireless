@@ -166,9 +166,10 @@ public:
 
     /**
      * setTCXO() — Enable TCXO control on DIO3.
-     * voltage — TCXO reference voltage (1.6 V … 3.3 V).
-     *           Use 0 to disable.
-     * delayMs — startup delay in ms.
+     * voltage — nominal TCXO voltage: 1.6, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0 or 3.3 V.
+     *           Use the voltage specified for the specific module and check supply headroom.
+     *           A voltage of 0 requests RC standby (legacy behavior).
+     * delayMs — startup delay in whole ms, 0 to 262143 inclusive.
      */
     uint8_t setTCXO(float voltage, uint32_t delayMs);
 
