@@ -38,11 +38,10 @@ jobs:
             fqbn: arduino:renesas_uno:unor4wifi
             sketches: examples/rc522_spi_adv examples/hc12_basic examples/hc06_basic
           - name: nrf52
-            # ArduinoNRF's packaged nrfutil currently publishes a Windows host
-            # tool, so validate the core on the host platform it supports.
+            # Keep ArduinoNRF packaging coverage on Windows.
             os: windows-latest
             index: https://raw.githubusercontent.com/dunknowcoding/ArduinoNRF/main/package_arduinonrf_index.json
-            core: arduinonrf:nrf52@0.3.14
+            core: arduinonrf:nrf52@0.4.3
             fqbn: arduinonrf:nrf52:promicro_nrf52840:usbcdc=enabled
             sketches: examples/nrf24_basic
           - name: rp2350
