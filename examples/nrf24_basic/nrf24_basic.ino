@@ -5,6 +5,9 @@
  * Change the ROLE define below for each board.
  *
  * --- Wiring ---
+ *   XIAO ESP32-S3 / C5: CE=D1, CSN=D2, SCK=D8, MISO=D9, MOSI=D10
+ *   STM32duino: CE=PB0, CSN=PB1, SCK/MISO/MOSI as defined by the variant.
+ *   Classic Uno:
  *   NRF24 CE   -> D9
  *   NRF24 CSN  -> D10
  *   NRF24 SCK  -> D13  (hardware SPI)
@@ -31,12 +34,25 @@
 // Pipe address — both boards must use the same address
 uint8_t pipeAddr[5] = {0xE7, 0xE7, 0xE7, 0xE7, 0xE7};
 
-// Hardware SPI: CE=D9, CSN=D10
-NiusNRF24L01 radio(9, 10);
+#if defined(ARDUINO_XIAO_ESP32S3) || defined(ARDUINO_XIAO_ESP32S3_PLUS) || defined(ARDUINO_XIAO_ESP32C5)
+constexpr int cePin = D1, csnPin = D2;
+#elif defined(ARDUINO_ARCH_STM32) && defined(PB0) && defined(PB1)
+constexpr int cePin = PB0, csnPin = PB1;
+#else
+constexpr int cePin = 9, csnPin = 10;
+#endif
+NiusNRF24L01 radio(cePin, csnPin);
 
 void setup() {
     Serial.begin(9600);
-    while (!Serial) { delay(10); }
+    while (!Serial && millis() < 3000) { delay(10); }
+    Serial.print("CE="); Serial.print(cePin);
+    Serial.print(" CSN="); Serial.println(csnPin);
+    if (cePin == csnPin || cePin == MOSI || cePin == MISO || cePin == SCK ||
+        csnPin == MOSI || csnPin == MISO || csnPin == SCK) {
+        Serial.println("Select CE/CSN pins separate from hardware SPI.");
+        for (;;) delay(1000);
+    }
 
     Serial.println("NiusWireless — NRF24L01 Basic Example");
     Serial.println("--------------------------------------");
