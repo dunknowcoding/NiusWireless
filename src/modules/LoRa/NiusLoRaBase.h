@@ -117,7 +117,7 @@ public:
      * syncWord — 8-bit value:
      *   SX127x: 0x12 = private network (default), 0x34 = LoRaWAN public
      *   SX126x: 0x1424 = private, 0x3444 = LoRaWAN (two bytes stored internally)
-     *   Pass the low byte for SX126x; this function handles the conversion.
+     *   Pass 0x12 or 0x34 on either family. The driver expands the nibbles.
      * Returns NIUS_LORA_OK on success.
      */
     virtual uint8_t setSyncWord(uint8_t syncWord) = 0;

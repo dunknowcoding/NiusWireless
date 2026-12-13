@@ -38,6 +38,7 @@ bool NiusLoRaSX126x::begin(float freqMHz) {
 }
 
 bool NiusLoRaSX126x::begin(float freqMHz, uint32_t spiSpeed) {
+    _ready = false;
     _spiSpeed = spiSpeed;
     _freqMHz  = freqMHz;
 
@@ -114,11 +115,13 @@ bool NiusLoRaSX126x::begin(float freqMHz, uint32_t spiSpeed) {
 
     /* ---- DIO1 IRQ mask: TxDone | RxDone | Timeout | CrcErr ---------- */
     {
-        uint16_t irqMask = SX126X_IRQ_TX_DONE | SX126X_IRQ_RX_DONE |
+        const uint16_t dio1Mask = SX126X_IRQ_TX_DONE | SX126X_IRQ_RX_DONE |
                            SX126X_IRQ_TIMEOUT  | SX126X_IRQ_CRC_ERROR;
+        // Poll CAD without routing it to DIO1.
+        const uint16_t irqMask = dio1Mask | SX126X_IRQ_CAD_DONE | SX126X_IRQ_CAD_DETECTED;
         uint8_t p[8] = {
-            (uint8_t)(irqMask >> 8), (uint8_t)irqMask,  // IRQ mask
-            (uint8_t)(irqMask >> 8), (uint8_t)irqMask,  // DIO1 mask
+            (uint8_t)(irqMask >> 8), (uint8_t)irqMask,
+            (uint8_t)(dio1Mask >> 8), (uint8_t)dio1Mask,
             0x00, 0x00,                                  // DIO2 mask (off)
             0x00, 0x00                                   // DIO3 mask (off)
         };
@@ -159,7 +162,7 @@ String NiusLoRaSX126x::getVersion() {
 
 uint8_t NiusLoRaSX126x::setFrequency(float freqMHz) {
     _freqMHz = freqMHz;
-    // frf = freq * 2^25 / 32e6 = freq * 1048.576
+    // One MHz corresponds to 2^25 / 32 frequency steps.
     uint32_t frf = (uint32_t)(freqMHz * 1048576.0f + 0.5f);
     uint8_t p[4] = {
         (uint8_t)(frf >> 24),
@@ -209,8 +212,11 @@ uint8_t NiusLoRaSX126x::setPreambleLength(uint16_t length) {
 uint8_t NiusLoRaSX126x::setSyncWord(uint8_t syncWord) {
     // LoRaWAN public = 0x34 → stored as 0x3444
     // Private = 0x12 → stored as 0x1424
-    uint16_t sw = ((uint16_t)syncWord << 8) | ((syncWord & 0xF0) | 0x04);
-    uint8_t bytes[2] = { (uint8_t)(sw >> 8), (uint8_t)sw };
+    // Only the upper nibble of each register belongs to the sync word.
+    uint8_t bytes[2];
+    readReg(SX126X_REG_LORA_SYNC_WORD_MSB, bytes, 2);
+    bytes[0] = (bytes[0] & 0x0F) | (syncWord & 0xF0);
+    bytes[1] = (bytes[1] & 0x0F) | (syncWord << 4);
     writeReg(SX126X_REG_LORA_SYNC_WORD_MSB, bytes, 2);
     return NIUS_LORA_OK;
 }
@@ -266,6 +272,7 @@ uint8_t NiusLoRaSX126x::writeBuf(uint8_t *data, uint8_t len) {
 
 uint8_t NiusLoRaSX126x::endPacket(bool async) {
     // Write payload to TX buffer at address 0x00
+    waitBusy();
     csLow();
     SPI.beginTransaction(SPISettings(_spiSpeed, MSBFIRST, SPI_MODE0));
     spiTransfer(SX126X_CMD_WRITE_BUFFER);
@@ -292,27 +299,25 @@ uint8_t NiusLoRaSX126x::endPacket(bool async) {
     }
 
     if (!async) {
-        uint32_t deadline = millis() + 2000;
-        while (millis() < deadline) {
-            uint8_t irqRaw[3];
-            sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0,
-                                    irqRaw, 3);
-            uint16_t irq = ((uint16_t)irqRaw[1] << 8) | irqRaw[2];
+        const uint32_t start = millis();
+        while (uint32_t(millis() - start) < 2000) {
+            const uint16_t irq = irqStatus();
             if (irq & SX126X_IRQ_TX_DONE) {
                 uint8_t clr[2] = { 0xFF, 0xFF };
                 sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
-                break;
+                standby();
+                return lastError = NIUS_LORA_OK;
             }
+            if (irq & SX126X_IRQ_TIMEOUT) { break; }
         }
         standby();
+        return lastError = NIUS_LORA_ERR_TIMEOUT;
     }
     return NIUS_LORA_OK;
 }
 
 bool NiusLoRaSX126x::isTxDone() {
-    uint8_t irqRaw[3];
-    sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0, irqRaw, 3);
-    uint16_t irq = ((uint16_t)irqRaw[1] << 8) | irqRaw[2];
+    const uint16_t irq = irqStatus();
     if (irq & SX126X_IRQ_TX_DONE) {
         uint8_t clr[2] = { 0xFF, 0xFF };
         sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
@@ -337,16 +342,14 @@ uint8_t NiusLoRaSX126x::startReceive() {
 uint8_t NiusLoRaSX126x::startReceiveSingle() {
     uint8_t clr[2] = { 0xFF, 0xFF };
     sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
-    // Timeout = 25 * 15.625 µs * period — use ~500 ms (0x8000 * 15.625 µs ≈ 512 ms)
+    // 0x8000 ticks at 15.625 us per tick = 512 ms
     uint8_t p[3] = { 0x00, 0x80, 0x00 };
     sendCommand(SX126X_CMD_SET_RX, p, 3);
     return NIUS_LORA_OK;
 }
 
 uint8_t NiusLoRaSX126x::parsePacket() {
-    uint8_t irqRaw[3];
-    sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0, irqRaw, 3);
-    uint16_t irq = ((uint16_t)irqRaw[1] << 8) | irqRaw[2];
+    const uint16_t irq = irqStatus();
 
     if (irq & SX126X_IRQ_RX_DONE) {
         uint8_t clr[2] = { 0xFF, 0xFF };
@@ -358,14 +361,14 @@ uint8_t NiusLoRaSX126x::parsePacket() {
         }
 
         // GetRxBufferStatus: payloadLen, startAddr
-        uint8_t rxStatus[3];
+        uint8_t rxStatus[2];
         sendCommandReadResponse(SX126X_CMD_GET_RX_BUFFER_STATUS,
-                                nullptr, 0, rxStatus, 3);
-        _rxBufLen = rxStatus[1];
-        uint8_t startAddr = rxStatus[2];
+                                nullptr, 0, rxStatus, 2);
+        _rxBufLen = rxStatus[0];
+        uint8_t startAddr = rxStatus[1];
 
         // Read payload from buffer
-        if (_rxBufLen > SX126X_MAX_PAYLOAD) { _rxBufLen = SX126X_MAX_PAYLOAD; }
+        waitBusy();
         csLow();
         SPI.beginTransaction(SPISettings(_spiSpeed, MSBFIRST, SPI_MODE0));
         spiTransfer(SX126X_CMD_READ_BUFFER);
@@ -381,13 +384,13 @@ uint8_t NiusLoRaSX126x::parsePacket() {
         _rxBufPtr = 0;
 
         // GetPacketStatus
-        uint8_t pktStatus[4];
+        uint8_t pktStatus[3];
         sendCommandReadResponse(SX126X_CMD_GET_PACKET_STATUS,
-                                nullptr, 0, pktStatus, 4);
-        // pktStatus[1] = RSSI_pkt / -2
-        // pktStatus[2] = SNR_pkt / 4 (signed)
-        lastRssi = -(int16_t)(pktStatus[1]) / 2;
-        lastSnr  = (int8_t)pktStatus[2] / 4.0f;
+                                nullptr, 0, pktStatus, 3);
+        // pktStatus[0] = RSSI_pkt / -2
+        // pktStatus[1] = SNR_pkt / 4 (signed)
+        lastRssi = -(int16_t)(pktStatus[0]) / 2;
+        lastSnr  = (int8_t)pktStatus[1] / 4.0f;
         lastRxLen = _rxBufLen;
         lastError = NIUS_LORA_OK;
         return _rxBufLen;
@@ -420,9 +423,9 @@ int16_t NiusLoRaSX126x::getRSSI()     { return lastRssi; }
 float   NiusLoRaSX126x::getSNR()      { return lastSnr;  }
 
 int16_t NiusLoRaSX126x::getLastRSSI() {
-    uint8_t rssiRaw[2];
-    sendCommandReadResponse(SX126X_CMD_GET_RSSI_INST, nullptr, 0, rssiRaw, 2);
-    return -(int16_t)(rssiRaw[1]) / 2;
+    uint8_t rssiRaw[1];
+    sendCommandReadResponse(SX126X_CMD_GET_RSSI_INST, nullptr, 0, rssiRaw, 1);
+    return -(int16_t)(rssiRaw[0]) / 2;
 }
 
 /* =======================================================================
@@ -451,12 +454,9 @@ bool NiusLoRaSX126x::isChannelActive() {
     sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
     sendCommand(SX126X_CMD_SET_CAD, nullptr, 0);
 
-    uint32_t deadline = millis() + 500;
-    while (millis() < deadline) {
-        uint8_t irqRaw[3];
-        sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0,
-                                irqRaw, 3);
-        uint16_t irq = ((uint16_t)irqRaw[1] << 8) | irqRaw[2];
+    const uint32_t start = millis();
+    while (uint32_t(millis() - start) < 500) {
+        const uint16_t irq = irqStatus();
         if (irq & SX126X_IRQ_CAD_DONE) {
             sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
             return (irq & SX126X_IRQ_CAD_DETECTED) != 0;
@@ -510,9 +510,7 @@ uint8_t NiusLoRaSX126x::setTCXO(float voltage, uint32_t delayMs) {
 }
 
 void NiusLoRaSX126x::handleDIO1() {
-    uint8_t irqRaw[3];
-    sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0, irqRaw, 3);
-    uint16_t irq = ((uint16_t)irqRaw[1] << 8) | irqRaw[2];
+    const uint16_t irq = irqStatus();
     uint8_t clr[2] = { 0xFF, 0xFF };
     sendCommand(SX126X_CMD_CLEAR_IRQ_STATUS, clr, 2);
     if ((irq & SX126X_IRQ_TX_DONE) && _onTxDone) { _onTxDone(); }
@@ -541,7 +539,8 @@ void NiusLoRaSX126x::sendCommandReadResponse(uint8_t cmd,
     SPI.beginTransaction(SPISettings(_spiSpeed, MSBFIRST, SPI_MODE0));
     spiTransfer(cmd);
     for (uint8_t i = 0; i < nParams; i++)    { spiTransfer(params[i]); }
-    spiTransfer(0x00);  // NOP (status byte returned here, discarded)
+    // GetStatus returns the status itself. Other reads clock it out before data.
+    if (cmd != SX126X_CMD_GET_STATUS) { spiTransfer(0x00); }
     for (uint8_t i = 0; i < nResponse; i++)  { response[i] = spiTransfer(0x00); }
     SPI.endTransaction();
     csHigh();
@@ -576,9 +575,15 @@ void NiusLoRaSX126x::readReg(uint16_t addr, uint8_t *data, uint8_t len) {
  * Private helpers
  * ====================================================================== */
 
+uint16_t NiusLoRaSX126x::irqStatus() {
+    uint8_t data[2];
+    sendCommandReadResponse(SX126X_CMD_GET_IRQ_STATUS, nullptr, 0, data, 2);
+    return (uint16_t(data[0]) << 8) | data[1];
+}
+
 void NiusLoRaSX126x::waitBusy() {
-    uint32_t deadline = millis() + 1000;
-    while (digitalRead(_busyPin) == HIGH && millis() < deadline) {
+    const uint32_t start = millis();
+    while (digitalRead(_busyPin) == HIGH && uint32_t(millis() - start) < 1000) {
         delayMicroseconds(10);
     }
 }
@@ -591,14 +596,13 @@ uint8_t NiusLoRaSX126x::spiTransfer(uint8_t data) {
 }
 
 void NiusLoRaSX126x::applyModulationParams() {
-    // LDRO: auto-enable when symbol time > 16 ms
+    // The bandwidth code is sparse. Index by its wire value (7 is reserved).
     // sym_time_ms = 2^SF / BW_Hz * 1000
-    // BW in kHz from code
     static const uint32_t bwTable[] = {
-        500000UL, 250000UL, 125000UL, 62500UL, 41670UL,
-        31250UL,  20830UL,  15630UL,  10420UL, 7810UL
+        7810UL, 15630UL, 31250UL, 62500UL, 125000UL, 250000UL,
+        500000UL, 0, 10420UL, 20830UL, 41670UL
     };
-    uint32_t bwHz = (_bwCode < 10) ? bwTable[_bwCode] : 125000UL;
+    const uint32_t bwHz = bwTable[_bwCode];
     float symTime = (1 << _sfCode) / (float)bwHz * 1000.0f;
     uint8_t ldro = (symTime >= 16.0f) ? 0x01 : 0x00;
 
@@ -621,15 +625,15 @@ void NiusLoRaSX126x::applyPacketParams() {
 }
 
 uint8_t NiusLoRaSX126x::bwToCode(uint32_t bwHz) {
-    // SX126x BW codes
-    if (bwHz <=   7810) { return 9; }
+    // Semtech sx126x_lora_bw_t. Accept the rounded Hz values in NiusLoRaBase.
+    if (bwHz <=   7813) { return 0; }
     if (bwHz <=  10420) { return 8; }
-    if (bwHz <=  15630) { return 7; }
-    if (bwHz <=  20830) { return 6; }
-    if (bwHz <=  31250) { return 5; }
-    if (bwHz <=  41670) { return 4; }
+    if (bwHz <=  15630) { return 1; }
+    if (bwHz <=  20834) { return 9; }
+    if (bwHz <=  31250) { return 2; }
+    if (bwHz <=  41700) { return 10; }
     if (bwHz <=  62500) { return 3; }
-    if (bwHz <= 125000) { return 2; }
-    if (bwHz <= 250000) { return 1; }
-    return 0;  // 500 kHz
+    if (bwHz <= 125000) { return 4; }
+    if (bwHz <= 250000) { return 5; }
+    return 6;
 }

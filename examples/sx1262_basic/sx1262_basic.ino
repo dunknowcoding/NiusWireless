@@ -1,27 +1,13 @@
 /*
  * sx1262_basic — SX1262 LoRa basic example
  *
- * Demonstrates sending and receiving LoRa packets with an SX1262-based
- * module (e.g. EBYTE E22-900M22S, Ai-Thinker Ra-06).
- *
- * Key difference from SX127x: the SX126x needs a BUSY pin that must be
- * LOW before every SPI command.
- *
- * --- Wiring (any UNO-form-factor board) ---
- *   SX1262 label   → Arduino pin
- *   GND            → GND
- *   VCC            → 3.3 V
- *   SCK            → D13
- *   MOSI           → D11
- *   MISO           → D12
- *   NSS / CS       → D10
- *   NRESET / RST   → D9
- *   BUSY           → D8
- *   DIO1           → D2    (interrupt for TxDone / RxDone)
- *   ANT            → antenna (always required before TX!)
- *
- * --- Supported boards ---
- *   Any board supported by the NiusWireless library.
+ * This example assumes a 3.3 V direct-SPI SX1262 board with a crystal
+ * and a DIO2-controlled RF switch. Check the exact module schematic first.
+ * UART modems and boards requiring separate RXEN/TXEN need different code.
+ * Use the board's default hardware SPI bus, a supply rated for TX current,
+ * compatible logic levels, common ground and a suitable antenna.
+ * The GPIO numbers below are host choices, not module pad numbers.
+ * See docs/SX1262.md before connecting hardware.
  */
 
 #include <NiusWireless.h>
@@ -99,11 +85,12 @@ void loop() {
             len = dlen;
         }
         radio.writeBuf((uint8_t *)buf, len);
-        radio.endPacket();
-
-        Serial.print("Sent packet #");
-        Serial.println(counter);
-        counter++;
+        if (radio.endPacket() == NIUS_LORA_OK) {
+            Serial.print("Sent packet #");
+            Serial.println(counter++);
+        } else {
+            Serial.println("TX timed out.");
+        }
 
         // Restart RX after TX so we can hear replies
         radio.startReceive();

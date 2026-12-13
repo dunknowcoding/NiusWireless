@@ -1,21 +1,13 @@
 /*
  * sx1262_adv — SX1262 LoRa advanced example
  *
- * Demonstrates full SX1262 feature set:
- *   - Custom frequency, BW, SF, CR, power
- *   - DC-DC regulator selection
- *   - TCXO configuration
- *   - DIO1 interrupt-driven RX
- *   - DIO2 as RF switch
- *   - CAD (Channel Activity Detection)
- *   - Sleep and wake
- *   - Raw register access
- *
- * --- Wiring ---
- *   SX1262 NSS  → D10   SX1262 RST  → D9
- *   SX1262 BUSY → D8    SX1262 DIO1 → D2
- *   SCK → D13   MOSI → D11   MISO → D12
- *   VCC → 3.3 V          GND → GND
+ * This example assumes a 3.3 V direct-SPI SX1262 board with a crystal
+ * and a DIO2-controlled RF switch. Check the exact module schematic first.
+ * UART modems and boards requiring separate RXEN/TXEN need different code.
+ * Use the board's default hardware SPI bus, a supply rated for TX current,
+ * compatible logic levels, common ground and a suitable antenna.
+ * The GPIO numbers below are host choices, not module pad numbers.
+ * See docs/SX1262.md before connecting hardware.
  */
 
 #include <NiusWireless.h>
@@ -45,10 +37,7 @@ void setup() {
         while (1) { delay(500); }
     }
 
-    // Use DC-DC converter for lower current draw (requires external inductor)
-    radio.setRegulatorMode(true);
-
-    // Route DIO2 to control the module's built-in RF switch (EBYTE E22, etc.)
+    // This example assumes the RF switch is wired to DIO2.
     radio.setDIO2AsRFSwitch(true);
 
     // Custom LoRa parameters for longer range
@@ -82,17 +71,16 @@ void loop() {
         } else {
             radio.beginPacket();
             radio.writeStr("Hello from SX1262 ADV");
-            radio.endPacket(false);
-            Serial.println("TX done.");
-            radio.startReceive();
+            Serial.println(radio.endPacket(false) == NIUS_LORA_OK ? "TX done." : "TX timed out.");
         }
+        radio.startReceive();
         lastTx = millis();
     }
 
     // ---- IRQ-driven RX ----------------------------------------------
     if (irqFired) {
         irqFired = false;
-        radio.handleDIO1();
+        // parsePacket consumes RxDone. A separate handleDIO1 would clear it first.
 
         uint8_t pktLen = radio.parsePacket();
         if (pktLen > 0) {

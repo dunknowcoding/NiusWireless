@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check SX126x SPI transactions
+        run: |
+          c++ -std=c++11 -Wall -Wextra -Werror -Itests/host tests/sx126x.cpp src/modules/LoRa/NiusLoRaSX126x.cpp -o /tmp/sx126x
+          /tmp/sx126x
       - uses: arduino/arduino-lint-action@v2
         with:
           library-manager: update

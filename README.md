@@ -64,7 +64,7 @@ Highlights:
 | PN532 NFC/RFID | `NiusPN532` | Full | I2C, SPI |
 | RFM95W / RFM96W / RFM98W | `NiusRFM95` / `NiusRFM96` / `NiusRFM98` | Full | SPI |
 | RA-01 / RA-02 (SX1278) | `NiusRA01` / `NiusRA02` | Full | SPI |
-| SX1261 / SX1262 / SX1268 | `NiusSX1261` / `NiusSX1262` / `NiusSX1268` | Full | SPI |
+| SX1261 / SX1262 / SX1268 | `NiusSX1261` / `NiusSX1262` / `NiusSX1268` | SX1262 PA defaults | SPI |
 | NRF24L01 / NRF24L01+ | `NiusNRF24L01` | Full | SPI (hw + sw) |
 | HC-12 long-range serial | `NiusHC12` | Implemented | UART |
 | HC-06 / HC-05 Bluetooth | `NiusHC06` | Implemented | UART |
@@ -179,12 +179,12 @@ void loop() {
 ### RFM9x / SX127x (LoRa)
 
 Standard SPI wiring — see your board's SPI defaults. RFM95 / RFM96 / RFM98 and
-the RA-01 / RA-02 clones all share the same pinout and command set.
+RA-01 / RA-02 carriers require their own pin diagrams.
 
 ### SX1261 / SX1262 / SX1268
 
 Standard SPI plus BUSY, DIO1, and optional DIO2 (RF switch) / DIO3 (TCXO).
-See `examples/sx1262_basic` for a working configuration.
+Check the [exact module and RF switch](docs/SX1262.md) before using the SX1262 examples.
 
 ### NRF24L01(+)
 
@@ -363,8 +363,8 @@ Arduino IDE via **File → Examples → NiusWireless → …**.
 | `rc522_i2c_adv`   | RC522 (I2C) | IRQ, raw register access, gain control over I2C |
 | `rfm95_basic`     | RFM95W | Send / receive LoRa packets |
 | `rfm95_adv`       | RFM95W | CAD, interrupt RX, full config |
-| `sx1262_basic`    | SX1262 | Send / receive with SX1262 / SX1268 |
-| `sx1262_adv`      | SX1262 | DCDC, TCXO, DIO2 RF switch, CAD |
+| `sx1262_basic`    | SX1262 | Send / receive on direct SPI |
+| `sx1262_adv`      | SX1262 | DIO2 RF switch, IRQ reception, CAD |
 | `nrf24_basic`     | NRF24L01 | Transmit counter packets |
 | `nrf24_dual_link` | NRF24L01 | Two radios on one board; bidirectional link test |
 | `hc12_basic`      | HC-12 | Wireless Serial Monitor bridge |

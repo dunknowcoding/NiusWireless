@@ -1,7 +1,7 @@
 /*
  * NiusLoRaSX126x.h — SX1261 / SX1262 / SX1268 LoRa driver
  *
- * Covers all SX126x family modules:
+ * Chip family overview. The startup PA configuration targets SX1262.
  *   SX1261 — up to +15 dBm (PA_LP pin)
  *   SX1262 — up to +22 dBm (PA_HP pin), 868/915 MHz
  *   SX1268 — up to +22 dBm (PA_HP pin), 433/470 MHz
@@ -11,12 +11,12 @@
  *   2. BUSY pin — must poll low before every command
  *   3. Only DIO1 exposed for IRQ (no DIO0-DIO5 style)
  *   4. Different register addresses and modulation params
- *   5. TXCO support (DIO3 can drive crystal oscillator)
+ *   5. TCXO support (DIO3 can drive crystal oscillator)
  *
- * --- Typical e-commerce module pinout (EBYTE E22, Ai-Thinker Ra-06, etc.) ---
+ * --- Direct SPI signal names only. Check the exact module schematic. ---
  *   Pin label   Function
  *   GND         Ground
- *   VCC         3.3 V
+ *   VCC         Check the board supply and logic levels
  *   SCK         SPI clock
  *   MOSI        SPI MOSI
  *   MISO        SPI MISO
@@ -160,7 +160,7 @@ public:
 
     /**
      * setDIO2AsRFSwitch() — Route DIO2 to control an external RF switch.
-     * Some modules (e.g. EBYTE E22) need this for TX/RX antenna switching.
+     * Use only when the module schematic routes DIO2 to its RF switch.
      */
     uint8_t setDIO2AsRFSwitch(bool enable);
 
@@ -227,6 +227,7 @@ private:
     bool     _crcOn;
     uint16_t _preambleLen;
 
+    uint16_t irqStatus();
     void    waitBusy();
     void    csLow();
     void    csHigh();
